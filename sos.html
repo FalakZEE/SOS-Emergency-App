@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SOS Emergency </title>
+
+<style>
+body {
+  margin: 0;
+  font-family: 'JetBrainsMono';
+  background: linear-gradient(135deg, #f0a0e2, #8d1878);
+  color: rgb(99, 28, 74);
+  text-align: center;
+}
+
+.container {
+  max-width: 500px;
+  margin: auto;
+  padding: 20px;
+}
+
+h1 {
+  font-size: 40px;
+}
+
+.card {
+  background: rgba(82, 2, 62, 0.05);
+  padding: 15px;
+  border-radius: 15px;
+  margin-top: 20px;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+  transition: 0.3s;
+}
+
+.card:hover {
+  transform: translateY(-5px);
+}
+
+#sos {
+  width: 180px;
+  height: 180px;
+  border-radius: 50%;
+  border: none;
+  background: radial-gradient(circle, #ff4d4d, #b30000);
+  color: rgb(232, 167, 199);
+  font-size: 35px;
+  font-weight: bold;
+  margin: 20px auto;
+  cursor: pointer;
+  box-shadow: 0 0 40px red;
+  animation: pulse 1.5s infinite;
+}
+
+@keyframes pulse {
+  0% { box-shadow: 0 0 10px red; }
+  50% { box-shadow: 0 0 40px red; }
+  100% { box-shadow: 0 0 10px red; }
+}
+
+input {
+  width: 90%;
+  padding: 10px;
+  margin: 5px;
+  border-radius: 8px;
+  border: none;
+}
+
+button.small {
+  padding: 10px 15px;
+  border-radius: 8px;
+  border: none;
+  background: #5f1343;
+  color: rgb(92, 32, 68);
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+button.small:hover {
+  background: #f377d0;
+}
+
+ul { list-style: none; padding: 0; }
+
+li {
+  padding: 8px;
+  background: rgba(255,255,255,0.1);
+  margin: 5px;
+  border-radius: 8px;
+}
+
+#status {
+  font-weight: bold;
+  color: rgb(97, 68, 89);
+}
+
+.alert {
+  color: red;
+  font-size: 18px;
+}
+
+#volumeBar {
+  width: 100%;
+  height: 10px;
+  background: #333;
+  border-radius: 10px;
+  overflow: hidden;
+  margin-top: 10px;
+}
+
+#volumeFill {
+  height: 100%;
+  width: 0%;
+  background: lime;
+  transition: width 0.1s;
+}
+
+</style>
+</head>
+
+<body>
+<div class="container">
+
+<h1>🚨 CRISIS </h1>
+
+<button id="sos" onclick="triggerSOS()">SOS</button>
+
+<div class="card">
+<h3>🎤 Scream Detecting </h3>
+<p>Status: <span id="status">ACTIVE</span></p>
+<p>Volume: <span id="volume">0</span></p>
+<div id="volumeBar"><div id="volumeFill"></div></div>
+</div>
+
+<div class="card">
+<h3>Add Emergency Contact</h3>
+<input id="name" placeholder="Name">
+<input id="phone" placeholder="Phone">
+<input id="relation" placeholder="Relation">
+<button class="small" onclick="addContact()">Add</button>
+</div>
+
+<div class="card">
+<h3>Contacts</h3>
+<ul id="list"></ul>
+</div>
+
+<div class="card">
+  <h3>📍 Your Live Location</h3>
+  <div class="map-container">
+    <div id="map"></div>
+  </div>
+</div>
+
+
+<script>
+let contacts = [];
+
+function addContact() {
+  let name = document.getElementById("name").value;
+  let phone = document.getElementById("phone").value;
+  let relation = document.getElementById("relation").value;
+  if (!name || !phone || !relation) return alert("Enter valid details");
+
+  contacts.push({ name, phone, relation });
+  display();
+}
+
+function display() {
+  let list = document.getElementById("list");
+  list.innerHTML = "";
+  contacts.forEach(c => {
+    let li = document.createElement("li");
+    li.innerText = c.name + " - " + c.phone;
+    list.appendChild(li);
+  });
+}
+
+function triggerSOS() {
+  playAlarm();
+  navigator.geolocation.getCurrentPosition(pos => {
+    let lat = pos.coords.latitude;
+    let lon = pos.coords.longitude;
+
+    fetch("http://localhost:5000/send-sos", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ contacts, lat, lon })
+    });
+
+    document.getElementById("map").innerHTML =
+      `<iframe width="500%" height="500" src="https://maps.google.com/maps?q=${lat},${lon}&z=15&output=embed"></iframe>`;
+  });
+}
+
+function playAlarm() {
+  let audio = new Audio("https://www.soundjay.com/buttons/beep-01a.mp3");
+  audio.loop = true;
+  audio.volume = 1.0;
+  audio.play();
+}
+
+async function startScreamDetection() {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  const audioContext = new AudioContext();
+  const mic = audioContext.createMediaStreamSource(stream);
+
+  const analyser = audioContext.createAnalyser();
+  analyser.fftSize = 512;
+  mic.connect(analyser);
+
+  const data = new Uint8Array(analyser.frequencyBinCount);
+
+  function detect() {
+    analyser.getByteFrequencyData(data);
+    let volume = data.reduce((a, b) => a + b) / data.length;
+
+    document.getElementById("volume").innerText = Math.floor(volume);
+    document.getElementById("volumeFill").style.width = volume + "%";
+
+    if (volume > 60) {
+      document.getElementById("status").innerText = "🚨 SCREAM DETECTED!";
+      document.getElementById("status").classList.add("alert");
+      triggerSOS();
+    } else {
+      document.getElementById("status").innerText = "Listening...";
+      document.getElementById("status").classList.remove("alert");
+    }
+
+    requestAnimationFrame(detect);
+  }
+
+  detect();
+}
+
+startScreamDetection();
+
+
+
+</script>
+
+</body>
+</html>

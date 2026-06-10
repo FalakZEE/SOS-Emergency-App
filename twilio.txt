@@ -1,0 +1,4 @@
+TWILIO_SID=your_sid
+TWILIO_AUTH=your_auth
+TWILIO_PHONE=your_number
+PORT=5000
